@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- The node service account check runs gcloud as the same identity as the Google provider, so a separate gcloud login is not needed.
+- With `org_guardrails = false`, resources still wait for the IAM and Resource Manager APIs.
+
 ## 0.2.0
 
 - New input `org_guardrails` (default `true`). Set it to `false` to install as a project Owner without organization roles. The deny policy and org policies are then not created; the README lists what that gives up.
