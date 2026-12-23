@@ -1,4 +1,4 @@
-name: test
+name: Terraform CI
 on:
   pull_request:
   push:
@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   test:
+    name: Validate and test
     outputs:
       changed: ${{ steps.iam.outputs.changed }}
       readme: ${{ steps.iam.outputs.readme }}
@@ -52,6 +53,7 @@ jobs:
           echo "readme=$(base64 -w0 README.md)" >> "$GITHUB_OUTPUT"
 
   update-readme:
+    name: Update IAM reference
     needs: test
     if: >-
       github.event_name == 'pull_request' && github.base_ref == 'main' &&
