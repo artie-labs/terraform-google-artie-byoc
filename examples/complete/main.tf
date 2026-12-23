@@ -37,7 +37,7 @@ provider "kubernetes" {
 
 module "artie" {
   source  = "artie-labs/artie-byoc/google"
-  version = "0.2.0"
+  version = "0.2.1"
 
   # You fill in these.
   project_id                  = "PROJECT_ID" # a project that holds only Artie, inside your organization

@@ -142,8 +142,10 @@ resource "google_org_policy_policy" "own_members_only" {
 }
 
 # Everything Artie can use waits for these.
+# The API list is here too: with org_guardrails = false the policies are not created, and nothing else waits for them.
 resource "terraform_data" "guardrails" {
   depends_on = [
+    google_project_service.guardrail_api,
     google_iam_deny_policy.artie,
     google_org_policy_policy.no_public_buckets,
     google_org_policy_policy.no_default_sa_grants,
@@ -151,7 +153,12 @@ resource "terraform_data" "guardrails" {
 }
 
 # With cluster-admin, Artie could name any service account in a ComputeClass and get nodes that run as it. GKE then
-# allows only the node service account. Terraform has no field for this, so gcloud (586.0.0 or later) sets it.
+# allows only the node service account. Terraform has no field for this, so gcloud (586.0.0 or later) sets it, signed in
+# as the same identity as the Google provider.
+data "google_client_config" "applier" {
+  count = var.restrict_node_service_accounts ? 1 : 0
+}
+
 resource "terraform_data" "node_sa_check" {
   count = var.restrict_node_service_accounts ? 1 : 0
 
@@ -171,6 +178,8 @@ resource "terraform_data" "node_sa_check" {
       PROJECT  = var.project_id
       LOCATION = var.region
       NODE_SA  = google_service_account.node.email
+      # A sensitive value: Terraform hides this step's output. Not kept in state.
+      CLOUDSDK_AUTH_ACCESS_TOKEN = data.google_client_config.applier[0].access_token
     }
   }
 
