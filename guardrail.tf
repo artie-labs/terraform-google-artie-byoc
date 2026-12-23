@@ -153,11 +153,9 @@ resource "terraform_data" "guardrails" {
 }
 
 # With cluster-admin, Artie could name any service account in a ComputeClass and get nodes that run as it. GKE then
-# allows only the node service account. Terraform has no field for this, so gcloud (586.0.0 or later) sets it, signed in
-# as the same identity as the Google provider.
-data "google_client_config" "applier" {
-  count = var.restrict_node_service_accounts ? 1 : 0
-}
+# allows only the node service account. Terraform has no field for this, so gcloud (586.0.0 or later) sets it. It signs
+# in with application default credentials, as the Google provider does by default, and else with gcloud's own login.
+# The token is read when this step runs, so nothing goes into state or a saved plan.
 
 resource "terraform_data" "node_sa_check" {
   count = var.restrict_node_service_accounts ? 1 : 0
@@ -170,6 +168,9 @@ resource "terraform_data" "node_sa_check" {
       set -euo pipefail
       f=$(mktemp)
       trap 'rm -f "$f"' EXIT
+      if tok=$(gcloud auth application-default print-access-token 2>/dev/null); then
+        export CLOUDSDK_AUTH_ACCESS_TOKEN="$tok"
+      fi
       printf 'autoprovisioningRestrictionConfig:\n  serviceAccountPermissionCheck: ENABLED\n  authorizedServiceAccounts:\n  - %s\n' "$NODE_SA" > "$f"
       gcloud container clusters update "$CLUSTER" --project "$PROJECT" --location "$LOCATION" --autoprovisioning-config-file "$f" --quiet
     EOT
@@ -178,8 +179,6 @@ resource "terraform_data" "node_sa_check" {
       PROJECT  = var.project_id
       LOCATION = var.region
       NODE_SA  = google_service_account.node.email
-      # A sensitive value: Terraform hides this step's output. Not kept in state.
-      CLOUDSDK_AUTH_ACCESS_TOKEN = data.google_client_config.applier[0].access_token
     }
   }
 
