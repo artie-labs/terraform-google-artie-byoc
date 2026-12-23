@@ -1,13 +1,15 @@
 # Artie BYOC on Google Cloud
 
-This Terraform module creates the resources that [Artie](https://www.artie.com) needs in your Google Cloud project. You apply it. Artie gets a keyless login that is admin inside the new GKE cluster and can manage a short list of resources in the project. Artie cannot remove the guardrails. They stop Artie from a change to IAM, a new key, use of other accounts, or a share outside your company.
+This Terraform module creates the resources that [Artie](https://www.artie.com) needs in your Google Cloud project. You apply it. Artie gets a keyless login that is admin inside the new GKE cluster and can manage a short list of resources in the project. By default, the module also restricts who can receive new IAM grants in the project.
 
 Use version 0.x only for tests. Version 1.0.0 follows a full test of install, a pipeline and teardown.
+
+For a security review, see the [IAM policy reference](#iam-policy-reference) below.
 
 ## What it creates
 
 - Guardrails (with `org_guardrails`, the default), before anything else:
-  - an IAM deny policy on every service account in the project and on Artie's login. None of them can change IAM, make keys, act as other accounts or sign tokens.
+  - an IAM deny policy on every service account in the project and on Artie's login. Except for exempt identities, they cannot change project IAM, create service account keys, act as other accounts or sign tokens.
   - The same policy stops changes to Artie's login, to cluster settings and to org policies.
   - org policies on the project: no public buckets and no Editor role for default service accounts.
   - An org policy that permits IAM grants only to identities in your directory.
@@ -22,7 +24,7 @@ It does not create a VPC, subnet or Cloud NAT.
 
 ## Two layers of protection
 
-1. **The roles Artie gets.** These are always on. Artie has no permission to change IAM, make keys or act as other accounts. It can manage only the cluster, buckets named `artie-data-*` and static addresses.
+1. **The roles Artie gets.** These are always on. Artie can change IAM on any bucket named `artie-data-*` in the project. It cannot change project IAM. Listing and creating buckets, reading logs and managing static addresses are project-wide permissions.
 2. **Organization guardrails** (`org_guardrails = true`, the default). A deny policy and org policies that nobody in the project can override. They need two roles on the organization.
 
 With `org_guardrails = false`, a project Owner can install the module. Layer 1 stays. You lose three things:
@@ -39,9 +41,9 @@ Use `org_guardrails = false` only if you cannot get the organization roles.
 |---|---|
 | Run anything inside the cluster: Kafka, pipelines, upgrades | Change who has access to the project |
 | Add load balancers, certificates and Private Service Connect through Kubernetes | Create service account keys, sign tokens, create or delete service accounts |
-| Choose machines and disks with ComputeClass | Run nodes or pods as any account other than `artie-gke-node` or its own pod identities |
-| Create buckets named `artie-data-*` and give its pods access | Change or share any other bucket, including the state bucket |
-| Reserve global and regional static addresses | Make a bucket public or share it outside your directory |
+| Choose machines and disks with ComputeClass | Use another account for automatically provisioned nodes with the default node check |
+| Create and list buckets, manage access to `artie-data-*` buckets and update state objects | Change the state bucket’s IAM policy |
+| Reserve global and regional static addresses | Make a bucket public or share it outside your directory with the default guardrails |
 | Read cluster status and logs | Create node pools, change cluster settings, or change its own login |
 
 Google cannot limit addresses by name, so Artie can reserve any address in the project. An address gives no access, and Google refuses to delete one that is in use.
@@ -80,3 +82,335 @@ After deletion you can install again in the same project at once.
 ## Inputs and outputs
 
 See `variables.tf` and `outputs.tf`.
+
+## IAM policy reference
+
+These excerpts use a fictitious project (`acme-artie`), cluster (`artie-acme`) and AWS sign-in role. IDs and addresses are examples. Review your Terraform plan for your deployment values. Google maintains the predefined roles listed by ID.
+
+<!-- BEGIN GENERATED IAM -->
+
+<details>
+<summary>Google Cloud roles and bindings</summary>
+
+#### GKE and project logs
+
+```json
+{
+  "binding": {
+    "member": "serviceAccount:artie-deploy@acme-artie.iam.gserviceaccount.com",
+    "project": "acme-artie",
+    "role": "projects/acme-artie/roles/artieDeploy_abcd"
+  },
+  "role": {
+    "permissions": [
+      "container.clusters.get",
+      "container.clusters.getCredentials",
+      "container.clusters.list",
+      "container.operations.get",
+      "container.operations.list",
+      "logging.logEntries.list",
+      "resourcemanager.projects.get"
+    ],
+    "project": "acme-artie",
+    "role_id": "artieDeploy_abcd"
+  }
+}
+```
+
+#### Data buckets
+
+```json
+{
+  "binding": {
+    "condition": [
+      {
+        "description": "Buckets whose name starts with artie-data-.",
+        "expression": "resource.type == \"cloudresourcemanager.googleapis.com/Project\" || resource.name.startsWith(\"projects/_/buckets/artie-data-\")",
+        "title": "artie-data buckets only"
+      }
+    ],
+    "member": "serviceAccount:artie-deploy@acme-artie.iam.gserviceaccount.com",
+    "project": "acme-artie",
+    "role": "projects/acme-artie/roles/artieBuckets_abcd"
+  },
+  "role": {
+    "permissions": [
+      "storage.buckets.create",
+      "storage.buckets.delete",
+      "storage.buckets.get",
+      "storage.buckets.getIamPolicy",
+      "storage.buckets.list",
+      "storage.buckets.setIamPolicy",
+      "storage.buckets.update",
+      "storage.objects.delete",
+      "storage.objects.list"
+    ],
+    "project": "acme-artie",
+    "role_id": "artieBuckets_abcd"
+  }
+}
+```
+
+#### Static IP addresses
+
+```json
+{
+  "binding": {
+    "member": "serviceAccount:artie-deploy@acme-artie.iam.gserviceaccount.com",
+    "project": "acme-artie",
+    "role": "projects/acme-artie/roles/artieAddresses_abcd"
+  },
+  "role": {
+    "permissions": [
+      "compute.addresses.create",
+      "compute.addresses.delete",
+      "compute.addresses.get",
+      "compute.addresses.list",
+      "compute.globalAddresses.create",
+      "compute.globalAddresses.delete",
+      "compute.globalAddresses.get",
+      "compute.globalAddresses.list",
+      "compute.globalOperations.get",
+      "compute.regionOperations.get"
+    ],
+    "project": "acme-artie",
+    "role_id": "artieAddresses_abcd"
+  }
+}
+```
+
+#### GKE nodes and the Terraform state bucket
+
+```json
+{
+  "google_project_iam_member.node": {
+    "member": "serviceAccount:artie-gke-node@acme-artie.iam.gserviceaccount.com",
+    "project": "acme-artie",
+    "role": "roles/container.defaultNodeServiceAccount"
+  },
+  "google_storage_bucket_iam_member.state": {
+    "bucket": "artie-tf-state-artie-acme",
+    "member": "serviceAccount:artie-deploy@acme-artie.iam.gserviceaccount.com",
+    "role": "roles/storage.objectUser"
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Keyless sign-in</summary>
+
+The AWS session must match the specified role and external ID. Setting `artie_principal_arn` to `null` omits this pool, provider and binding.
+
+#### Workload Identity Federation
+
+```json
+{
+  "google_iam_workload_identity_pool.artie[0]": {
+    "project": "acme-artie",
+    "workload_identity_pool_id": "artie-abcd"
+  },
+  "google_iam_workload_identity_pool_provider.artie_aws[0]": {
+    "attribute_condition": "assertion.arn == 'arn:aws:sts::444455556666:assumed-role/artie-gcp-sign-in/0123456789abcdef'",
+    "attribute_mapping": {
+      "attribute.aws_session": "assertion.arn",
+      "google.subject": "assertion.userid"
+    },
+    "aws": [
+      {
+        "account_id": "444455556666"
+      }
+    ],
+    "project": "acme-artie",
+    "workload_identity_pool_id": "artie-abcd",
+    "workload_identity_pool_provider_id": "artie-aws"
+  },
+  "google_service_account_iam_member.artie_aws[0]": {
+    "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/artie-abcd/attribute.aws_session/arn:aws:sts::444455556666:assumed-role/artie-gcp-sign-in/0123456789abcdef",
+    "role": "roles/iam.workloadIdentityUser",
+    "service_account_id": "projects/acme-artie/serviceAccounts/artie-deploy@acme-artie.iam.gserviceaccount.com"
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Kubernetes administrator access</summary>
+
+Both subjects identify the same deploy service account. Its access includes reading Secrets and running workloads across all namespaces in this cluster.
+
+#### Cluster role binding
+
+```json
+{
+  "name": "artie-deploy-cluster-admin",
+  "role_ref": [
+    {
+      "api_group": "rbac.authorization.k8s.io",
+      "kind": "ClusterRole",
+      "name": "cluster-admin"
+    }
+  ],
+  "subject": [
+    {
+      "api_group": "rbac.authorization.k8s.io",
+      "kind": "User",
+      "name": "artie-deploy@acme-artie.iam.gserviceaccount.com"
+    },
+    {
+      "api_group": "rbac.authorization.k8s.io",
+      "kind": "User",
+      "name": "100000000000000000001"
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
+<summary>Project restrictions and exceptions</summary>
+
+With `org_guardrails = false`, Terraform omits the following deny policy and three organization policies. Additional `exempt_principals` extend the first deny rule's exception list.
+
+#### IAM deny policy
+
+```json
+{
+  "google_iam_deny_policy.artie[0]": {
+    "name": "artie-guardrail-abcd",
+    "parent": "cloudresourcemanager.googleapis.com%2Fprojects%2Facme-artie",
+    "rules": [
+      {
+        "deny_rule": [
+          {
+            "denied_permissions": [
+              "cloudresourcemanager.googleapis.com/projects.setIamPolicy",
+              "container.googleapis.com/clusters.update",
+              "iam.googleapis.com/roles.create",
+              "iam.googleapis.com/roles.delete",
+              "iam.googleapis.com/roles.update",
+              "iam.googleapis.com/serviceAccountKeys.create",
+              "iam.googleapis.com/serviceAccounts.actAs",
+              "iam.googleapis.com/serviceAccounts.create",
+              "iam.googleapis.com/serviceAccounts.delete",
+              "iam.googleapis.com/serviceAccounts.getOpenIdToken",
+              "iam.googleapis.com/serviceAccounts.implicitDelegation",
+              "iam.googleapis.com/serviceAccounts.setIamPolicy",
+              "iam.googleapis.com/serviceAccounts.signBlob",
+              "iam.googleapis.com/serviceAccounts.signJwt",
+              "iam.googleapis.com/serviceAccounts.update",
+              "iam.googleapis.com/workloadIdentityPoolProviders.create",
+              "iam.googleapis.com/workloadIdentityPoolProviders.delete",
+              "iam.googleapis.com/workloadIdentityPoolProviders.update",
+              "iam.googleapis.com/workloadIdentityPools.delete",
+              "iam.googleapis.com/workloadIdentityPools.update",
+              "orgpolicy.googleapis.com/policies.delete",
+              "orgpolicy.googleapis.com/policies.update",
+              "iam.googleapis.com/serviceAccounts.getAccessToken"
+            ],
+            "denied_principals": [
+              "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAccount"
+            ],
+            "exception_principals": [
+              "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAgent"
+            ]
+          }
+        ],
+        "description": "Service accounts in this project"
+      },
+      {
+        "deny_rule": [
+          {
+            "denied_permissions": [
+              "cloudresourcemanager.googleapis.com/projects.setIamPolicy",
+              "container.googleapis.com/clusters.update",
+              "iam.googleapis.com/roles.create",
+              "iam.googleapis.com/roles.delete",
+              "iam.googleapis.com/roles.update",
+              "iam.googleapis.com/serviceAccountKeys.create",
+              "iam.googleapis.com/serviceAccounts.actAs",
+              "iam.googleapis.com/serviceAccounts.create",
+              "iam.googleapis.com/serviceAccounts.delete",
+              "iam.googleapis.com/serviceAccounts.getOpenIdToken",
+              "iam.googleapis.com/serviceAccounts.implicitDelegation",
+              "iam.googleapis.com/serviceAccounts.setIamPolicy",
+              "iam.googleapis.com/serviceAccounts.signBlob",
+              "iam.googleapis.com/serviceAccounts.signJwt",
+              "iam.googleapis.com/serviceAccounts.update",
+              "iam.googleapis.com/workloadIdentityPoolProviders.create",
+              "iam.googleapis.com/workloadIdentityPoolProviders.delete",
+              "iam.googleapis.com/workloadIdentityPoolProviders.update",
+              "iam.googleapis.com/workloadIdentityPools.delete",
+              "iam.googleapis.com/workloadIdentityPools.update",
+              "orgpolicy.googleapis.com/policies.delete",
+              "orgpolicy.googleapis.com/policies.update"
+            ],
+            "denied_principals": [
+              "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/artie-abcd/*"
+            ]
+          }
+        ],
+        "description": "Artie's AWS login"
+      }
+    ]
+  }
+}
+```
+
+#### Organization policies
+
+```json
+{
+  "google_org_policy_policy.no_default_sa_grants[0]": {
+    "name": "projects/acme-artie/policies/iam.automaticIamGrantsForDefaultServiceAccounts",
+    "rules": [
+      {
+        "enforce": "TRUE"
+      }
+    ]
+  },
+  "google_org_policy_policy.no_public_buckets[0]": {
+    "name": "projects/acme-artie/policies/storage.publicAccessPrevention",
+    "rules": [
+      {
+        "enforce": "TRUE"
+      }
+    ]
+  },
+  "google_org_policy_policy.own_members_only[0]": {
+    "name": "projects/acme-artie/policies/iam.allowedPolicyMemberDomains",
+    "rules": [
+      {
+        "values": [
+          {
+            "allowed_values": [
+              "is:C01abc23d"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Terraform still removes default service account grants when organization guardrails are off.
+
+#### Default service accounts
+
+```json
+{
+  "action": "DEPRIVILEGE",
+  "project": "acme-artie",
+  "restore_policy": "NONE"
+}
+```
+
+</details>
+
+<!-- END GENERATED IAM -->
+
+To regenerate this section after changing the module, run `terraform init` and `python3 tools/iam.py` from the module root. The generator uses offline tests.
