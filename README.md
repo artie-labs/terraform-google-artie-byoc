@@ -413,4 +413,4 @@ Terraform still removes default service account grants when organization guardra
 
 <!-- END GENERATED IAM -->
 
-To regenerate this section after changing the module, run `terraform init` and `python3 tools/iam.py` from the module root. The generator uses offline tests.
+CI updates this section on pull requests from this repository. For a fork or a local preview, run `terraform init` and `python3 tools/iam.py` from the module root. The generator uses offline tests.
