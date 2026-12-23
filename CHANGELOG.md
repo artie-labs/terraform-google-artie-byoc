@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- The node service account check gets its token from application default credentials when it runs, and else uses gcloud's own login. 0.2.1 read the token at plan time: it was kept in state and could expire before a saved plan was applied.
+
 ## 0.2.1
 
 - The node service account check runs gcloud as the same identity as the Google provider, so a separate gcloud login is not needed.
