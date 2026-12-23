@@ -5,6 +5,7 @@
 - New input `org_guardrails` (default `true`). Set it to `false` to install as a project Owner without organization roles. The deny policy and org policies are then not created; the README lists what that gives up.
 - `allowed_member_customer_ids` is needed only with `org_guardrails`.
 - The project is read after the Resource Manager API is on, so plan works in a new project. The README also asks you to turn that API on first.
+- README, Delete: set `force_destroy_state_bucket` before the first destroy, and how to recover if a destroy stopped at the state bucket.
 
 ## 0.1.0
 

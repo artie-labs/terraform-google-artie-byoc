@@ -73,7 +73,9 @@ Artie runs the first three steps. Do the steps in order. Google cannot delete an
 1. Artie removes everything inside the cluster. This includes Kafka and its disks.
 2. Artie removes its own buckets and addresses.
 3. Artie confirms that no disks, load balancer parts or GKE firewall rules are left.
-4. You set `force_destroy_state_bucket = true`, run `terraform apply`, then `terraform destroy`. With `org_guardrails`, use the same organization roles as for install.
+4. You set `force_destroy_state_bucket = true` and run `terraform apply`. Do this before `terraform destroy`: the state bucket keeps old file versions, and Google does not delete a bucket that has files. Then run `terraform destroy`. With `org_guardrails`, use the same organization roles as for install.
+
+   If a destroy already stopped at the state bucket, run `terraform apply -target=module.artie.google_storage_bucket.state`, then `terraform destroy` again.
 
 After deletion you can install again in the same project at once.
 
