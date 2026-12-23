@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- The README now lists IAM roles, bindings, sign-in rules, cluster access and optional organization restrictions. This release does not change resources or permissions. Version 0.x is for testing only.
+
 ## 0.2.2
 
 - The node service account check gets its token from application default credentials when it runs, and else uses gcloud's own login. 0.2.1 read the token at plan time: it was kept in state and could expire before a saved plan was applied.
