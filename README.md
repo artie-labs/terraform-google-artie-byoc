@@ -88,6 +88,7 @@ See `variables.tf` and `outputs.tf`.
 These excerpts use a fictitious project (`acme-artie`), cluster (`artie-acme`) and AWS sign-in role. IDs and addresses are examples. Review your Terraform plan for your deployment values. Google maintains the predefined roles listed by ID.
 
 <!-- BEGIN GENERATED IAM -->
+<!-- CI refresh test -->
 
 <details>
 <summary>Google Cloud roles and bindings</summary>
