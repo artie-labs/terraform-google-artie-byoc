@@ -6,7 +6,7 @@ Use version 0.x only for tests. Version 1.0.0 follows a full test of install, a 
 
 ## What it creates
 
-- Guardrails, before anything else:
+- Guardrails (with `org_guardrails`, the default), before anything else:
   - an IAM deny policy on every service account in the project and on Artie's login. None of them can change IAM, make keys, act as other accounts or sign tokens.
   - The same policy stops changes to Artie's login, to cluster settings and to org policies.
   - org policies on the project: no public buckets and no Editor role for default service accounts.
@@ -19,6 +19,19 @@ Use version 0.x only for tests. Version 1.0.0 follows a full test of install, a 
 - A bucket for Artie's Terraform state
 
 It does not create a VPC, subnet or Cloud NAT.
+
+## Two layers of protection
+
+1. **The roles Artie gets.** These are always on. Artie has no permission to change IAM, make keys or act as other accounts. It can manage only the cluster, buckets named `artie-data-*` and static addresses.
+2. **Organization guardrails** (`org_guardrails = true`, the default). A deny policy and org policies that nobody in the project can override. They need two roles on the organization.
+
+With `org_guardrails = false`, a project Owner can install the module. Layer 1 stays. You lose three things:
+
+- Artie could make its own `artie-data-` buckets public.
+- Artie could share its own `artie-data-` buckets with accounts outside your directory.
+- If someone later gives Artie a broad role, such as Editor, nothing blocks it.
+
+Use `org_guardrails = false` only if you cannot get the organization roles.
 
 ## What Artie can and cannot do
 
@@ -35,14 +48,15 @@ Google cannot limit addresses by name, so Artie can reserve any address in the p
 
 ## Before you start
 
-1. Create a project that holds only Artie, inside your organization. The module stops if the project has no organization.
-2. Get these two roles **on the organization**. Google grants them nowhere else, and you need them to install and to delete:
+1. Create a project that holds only Artie. With `org_guardrails`, it must be inside your organization.
+2. With `org_guardrails`, get these two roles **on the organization**. Google grants them nowhere else, and you need them to install and to delete:
    - Deny Admin (`roles/iam.denyAdmin`)
    - Organization Policy Administrator (`roles/orgpolicy.policyAdmin`)
 3. You also need Owner on the project. Run Terraform as a user, or as a service account of another project. If a service account of this project runs it, add it to `exempt_principals`.
-4. Find your directory customer ID with `gcloud organizations list` (`DIRECTORY_CUSTOMER_ID`). Put it in `allowed_member_customer_ids`.
-5. Create a VPC and a subnet in the region with Private Google Access on, two secondary ranges (pods and services) and Cloud NAT.
-6. Install Terraform 1.5 or later and gcloud 586.0.0 or later. The module runs gcloud once to limit which service accounts nodes may use. If you log in with `gcloud auth application-default login`, set a quota project: `gcloud auth application-default set-quota-project PROJECT_ID`.
+4. With `org_guardrails`, find your directory customer ID with `gcloud organizations list` (`DIRECTORY_CUSTOMER_ID`). Put it in `allowed_member_customer_ids`.
+5. Turn on the Resource Manager API: `gcloud services enable cloudresourcemanager.googleapis.com --project PROJECT_ID`.
+6. Create a VPC and a subnet in the region with Private Google Access on, two secondary ranges (pods and services) and Cloud NAT.
+7. Install Terraform 1.5 or later and gcloud 586.0.0 or later. The module runs gcloud once to limit which service accounts nodes may use. If you log in with `gcloud auth application-default login`, set a quota project: `gcloud auth application-default set-quota-project PROJECT_ID`.
 
 ## Install
 
@@ -59,7 +73,7 @@ Artie runs the first three steps. Do the steps in order. Google cannot delete an
 1. Artie removes everything inside the cluster. This includes Kafka and its disks.
 2. Artie removes its own buckets and addresses.
 3. Artie confirms that no disks, load balancer parts or GKE firewall rules are left.
-4. You set `force_destroy_state_bucket = true`, run `terraform apply`, then `terraform destroy`, with the same organization roles as for install.
+4. You set `force_destroy_state_bucket = true`, run `terraform apply`, then `terraform destroy`. With `org_guardrails`, use the same organization roles as for install.
 
 After deletion you can install again in the same project at once.
 
