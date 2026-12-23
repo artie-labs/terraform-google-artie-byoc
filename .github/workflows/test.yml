@@ -1,4 +1,4 @@
-name: test
+name: Terraform CI
 on:
   pull_request:
   push:
@@ -7,10 +7,15 @@ permissions:
   contents: read
 jobs:
   test:
+    name: Validate and test
+    outputs:
+      changed: ${{ steps.iam.outputs.changed }}
+      readme: ${{ steps.iam.outputs.readme }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -19,7 +24,61 @@ jobs:
       - run: terraform fmt -check -recursive
       - run: terraform init -input=false
       - run: terraform validate
-      - name: Check generated IAM reference
-        run: python3 tools/iam.py --check
       - run: terraform test
       - run: terraform graph | python3 tests/guardrails_first.py
+      - name: Refresh the IAM reference
+        id: iam
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          CAN_UPDATE: >-
+            ${{ github.event_name == 'pull_request' && github.base_ref == 'main' &&
+                github.event.pull_request.head.repo.full_name == github.repository &&
+                github.event.pull_request.user.login != 'dependabot[bot]' }}
+        run: |
+          if [[ "$CAN_UPDATE" != "true" ]]; then
+            python3 tools/iam.py --check
+            exit 0
+          fi
+
+          python3 tools/iam.py
+          if git diff --quiet HEAD -- README.md; then
+            exit 0
+          fi
+          # The checkout is GitHub's test merge. Never copy unrelated edits from main.
+          if ! git diff --quiet "$PR_HEAD" HEAD -- README.md; then
+            echo "::error::README.md changed on main. Sync this branch with main and retry."
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "readme=$(base64 -w0 README.md)" >> "$GITHUB_OUTPUT"
+
+  update-readme:
+    name: Update IAM reference
+    needs: test
+    if: >-
+      github.event_name == 'pull_request' && github.base_ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      needs.test.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # No checkout or execution of PR code with the write token.
+      - name: Commit only README.md if the PR head is unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          README: ${{ needs.test.outputs.readme }}
+        run: |
+          test -n "$README"
+          gh api graphql -f query='
+            mutation($repo: String!, $branch: String!, $head: GitObjectID!, $readme: Base64String!) {
+              createCommitOnBranch(input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: $branch}
+                expectedHeadOid: $head
+                message: {headline: "docs: refresh generated IAM reference"}
+                fileChanges: {additions: [{path: "README.md", contents: $readme}]}
+              }) { commit { url } }
+            }' -f repo="$GITHUB_REPOSITORY" -f branch="$BRANCH" -f head="$HEAD_SHA" -f readme="$README"
