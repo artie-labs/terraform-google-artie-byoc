@@ -37,7 +37,7 @@ provider "kubernetes" {
 
 module "artie" {
   source  = "artie-labs/artie-byoc/google"
-  version = "0.1.0"
+  version = "0.2.0"
 
   # You fill in these.
   project_id                  = "PROJECT_ID" # a project that holds only Artie, inside your organization
@@ -56,7 +56,8 @@ module "artie" {
   artie_cidrs         = ["FROM_ARTIE"]
 
   # Optional.
-  # cluster_mode = "standard" # default autopilot
+  # cluster_mode   = "standard" # default autopilot
+  # org_guardrails = false      # only if you cannot get the organization roles; see the README
 }
 
 output "send_to_artie" {

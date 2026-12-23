@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- New input `org_guardrails` (default `true`). Set it to `false` to install as a project Owner without organization roles. The deny policy and org policies are then not created; the README lists what that gives up.
+- `allowed_member_customer_ids` is needed only with `org_guardrails`.
+- The project is read after the Resource Manager API is on, so plan works in a new project. The README also asks you to turn that API on first.
+
 ## 0.1.0
 
 First version, for testing. Not for production until 1.0.0.

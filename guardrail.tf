@@ -1,13 +1,16 @@
-# Guardrails. Terraform creates them before anything Artie can use, and the applier needs organization-level roles to
-# create them, so a missing role stops the install before there is a cluster.
+# Guardrails. A second layer on top of the narrow roles Artie gets. With org_guardrails, Terraform creates them before
+# anything Artie can use, and the applier needs organization-level roles, so a missing role stops the install before
+# there is a cluster.
 
+# Read after the Resource Manager API is on, so a new project works.
 data "google_project" "this" {
   project_id = var.project_id
+  depends_on = [google_project_service.guardrail_api]
 
   lifecycle {
     postcondition {
-      condition     = self.org_id != "" || self.folder_id != ""
-      error_message = "Artie BYOC needs a project inside a Google organization. The deny policy and org policies need one."
+      condition     = !var.org_guardrails || self.org_id != "" || self.folder_id != ""
+      error_message = "org_guardrails needs a project inside a Google organization. Move the project into one, or set org_guardrails = false."
     }
   }
 }
@@ -48,6 +51,8 @@ locals {
 # loses these permissions, also if someone grants a broad role later. Google's own service agents are not affected.
 # Artie's AWS login keeps only getAccessToken on artie-deploy, which is how it signs in.
 resource "google_iam_deny_policy" "artie" {
+  count = var.org_guardrails ? 1 : 0
+
   parent       = urlencode("cloudresourcemanager.googleapis.com/projects/${var.project_id}")
   name         = "artie-guardrail-${random_id.suffix.hex}"
   display_name = "Artie cannot change IAM"
@@ -73,6 +78,8 @@ resource "google_iam_deny_policy" "artie" {
 }
 
 resource "google_org_policy_policy" "no_public_buckets" {
+  count = var.org_guardrails ? 1 : 0
+
   name   = "projects/${var.project_id}/policies/storage.publicAccessPrevention"
   parent = "projects/${var.project_id}"
 
@@ -86,6 +93,8 @@ resource "google_org_policy_policy" "no_public_buckets" {
 }
 
 resource "google_org_policy_policy" "no_default_sa_grants" {
+  count = var.org_guardrails ? 1 : 0
+
   name   = "projects/${var.project_id}/policies/iam.automaticIamGrantsForDefaultServiceAccounts"
   parent = "projects/${var.project_id}"
 
@@ -102,6 +111,8 @@ resource "google_org_policy_policy" "no_default_sa_grants" {
 # and workload identities of your organization. Artie cannot share a bucket with anyone outside. It applies only to
 # new grants, so Terraform creates it after the module's own grants.
 resource "google_org_policy_policy" "own_members_only" {
+  count = var.org_guardrails ? 1 : 0
+
   name   = "projects/${var.project_id}/policies/iam.allowedPolicyMemberDomains"
   parent = "projects/${var.project_id}"
 
@@ -110,6 +121,13 @@ resource "google_org_policy_policy" "own_members_only" {
       values {
         allowed_values = [for id in var.allowed_member_customer_ids : "is:${id}"]
       }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(var.allowed_member_customer_ids) > 0
+      error_message = "org_guardrails needs allowed_member_customer_ids: your directory customer ID from gcloud organizations list."
     }
   }
 

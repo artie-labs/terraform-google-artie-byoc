@@ -107,13 +107,20 @@ variable "standard_limits" {
   description = "Standard mode only: the most vCPUs and memory that node auto-provisioning may add."
 }
 
+variable "org_guardrails" {
+  type        = bool
+  default     = true
+  description = "Add the deny policy and org policies. Needs Deny Admin and Organization Policy Administrator on the organization. Without them, Artie could make its own artie-data- buckets public or share them outside your directory, and nothing limits a broad role that someone grants Artie later."
+}
+
 variable "allowed_member_customer_ids" {
   type        = list(string)
-  description = "Your Google directory customer IDs, such as C01abc23d. IAM grants in the project may name only identities of these directories. Find yours with: gcloud organizations list."
+  default     = []
+  description = "With org_guardrails: your Google directory customer IDs, such as C01abc23d. IAM grants in the project may name only identities of these directories. Find yours with: gcloud organizations list."
 
   validation {
-    condition     = length(var.allowed_member_customer_ids) > 0 && alltrue([for id in var.allowed_member_customer_ids : can(regex("^C[0-9a-z]+$", id))])
-    error_message = "allowed_member_customer_ids needs at least one directory customer ID, such as C01abc23d."
+    condition     = alltrue([for id in var.allowed_member_customer_ids : can(regex("^C[0-9a-z]+$", id))])
+    error_message = "allowed_member_customer_ids takes directory customer IDs, such as C01abc23d."
   }
 }
 

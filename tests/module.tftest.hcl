@@ -53,7 +53,7 @@ variables {
 }
 
 run "no_organization_fails" {
-  command = plan
+  command = apply
 
   override_data {
     target = data.google_project.this
@@ -76,12 +76,12 @@ run "deny_policy" {
   command = apply
 
   assert {
-    condition     = toset(google_iam_deny_policy.artie.rules[0].deny_rule[0].denied_principals) == toset(["principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAccount"])
+    condition     = toset(google_iam_deny_policy.artie[0].rules[0].deny_rule[0].denied_principals) == toset(["principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAccount"])
     error_message = "the first rule must deny every service account in the project"
   }
 
   assert {
-    condition     = contains(google_iam_deny_policy.artie.rules[0].deny_rule[0].exception_principals, "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAgent")
+    condition     = contains(google_iam_deny_policy.artie[0].rules[0].deny_rule[0].exception_principals, "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAgent")
     error_message = "Google's service agents must be exempt"
   }
 
@@ -99,23 +99,23 @@ run "deny_policy" {
       "iam.googleapis.com/workloadIdentityPoolProviders.update",
       "iam.googleapis.com/workloadIdentityPools.update",
       "orgpolicy.googleapis.com/policies.delete",
-    ] : contains(google_iam_deny_policy.artie.rules[0].deny_rule[0].denied_permissions, p)])
+    ] : contains(google_iam_deny_policy.artie[0].rules[0].deny_rule[0].denied_permissions, p)])
     error_message = "the service account rule is missing a permission"
   }
 
   assert {
-    condition     = toset(google_iam_deny_policy.artie.rules[1].deny_rule[0].denied_principals) == toset(["principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/${google_iam_workload_identity_pool.artie[0].workload_identity_pool_id}/*"])
+    condition     = toset(google_iam_deny_policy.artie[0].rules[1].deny_rule[0].denied_principals) == toset(["principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/${google_iam_workload_identity_pool.artie[0].workload_identity_pool_id}/*"])
     error_message = "the second rule must cover Artie's AWS login pool"
   }
 
   # Artie signs in by getting a token for artie-deploy, so its login must keep exactly that permission.
   assert {
-    condition     = !contains(google_iam_deny_policy.artie.rules[1].deny_rule[0].denied_permissions, "iam.googleapis.com/serviceAccounts.getAccessToken")
+    condition     = !contains(google_iam_deny_policy.artie[0].rules[1].deny_rule[0].denied_permissions, "iam.googleapis.com/serviceAccounts.getAccessToken")
     error_message = "denying getAccessToken to the login pool breaks sign-in"
   }
 
   assert {
-    condition     = contains(google_iam_deny_policy.artie.rules[1].deny_rule[0].denied_permissions, "iam.googleapis.com/serviceAccounts.signBlob")
+    condition     = contains(google_iam_deny_policy.artie[0].rules[1].deny_rule[0].denied_permissions, "iam.googleapis.com/serviceAccounts.signBlob")
     error_message = "the login pool rule must also deny signing"
   }
 }
@@ -124,17 +124,17 @@ run "org_policies" {
   command = plan
 
   assert {
-    condition     = google_org_policy_policy.no_public_buckets.spec[0].rules[0].enforce == "TRUE"
+    condition     = google_org_policy_policy.no_public_buckets[0].spec[0].rules[0].enforce == "TRUE"
     error_message = "public access prevention must be enforced"
   }
 
   assert {
-    condition     = google_org_policy_policy.no_default_sa_grants.spec[0].rules[0].enforce == "TRUE"
+    condition     = google_org_policy_policy.no_default_sa_grants[0].spec[0].rules[0].enforce == "TRUE"
     error_message = "automatic grants to default service accounts must be off"
   }
 
   assert {
-    condition     = toset(google_org_policy_policy.own_members_only.spec[0].rules[0].values[0].allowed_values) == toset(["is:C01abc23d"])
+    condition     = toset(google_org_policy_policy.own_members_only[0].spec[0].rules[0].values[0].allowed_values) == toset(["is:C01abc23d"])
     error_message = "IAM members must be limited to the customer's directory"
   }
 
@@ -307,4 +307,46 @@ run "bad_cluster_mode" {
   }
 
   expect_failures = [var.cluster_mode]
+}
+
+# Org guardrails off: a project owner can install. No deny policy, no org policies, and no organization needed.
+run "org_guardrails_off" {
+  command = apply
+
+  variables {
+    org_guardrails              = false
+    allowed_member_customer_ids = []
+  }
+
+  override_data {
+    target = data.google_project.this
+    values = { number = "123456789012", org_id = "", folder_id = "" }
+  }
+
+  assert {
+    condition = (length(google_iam_deny_policy.artie) + length(google_org_policy_policy.no_public_buckets) +
+    length(google_org_policy_policy.no_default_sa_grants) + length(google_org_policy_policy.own_members_only)) == 0
+    error_message = "org_guardrails = false must create no deny policy or org policy"
+  }
+
+  # The first layer stays: narrow roles, no Editor on default accounts, artie-data- fence.
+  assert {
+    condition     = google_project_default_service_accounts.deprivilege.action == "DEPRIVILEGE"
+    error_message = "the default service accounts must still lose Editor"
+  }
+
+  assert {
+    condition     = strcontains(google_project_iam_member.buckets.condition[0].expression, "artie-data-")
+    error_message = "the bucket fence must stay"
+  }
+}
+
+run "org_guardrails_need_directory" {
+  command = plan
+
+  variables {
+    allowed_member_customer_ids = []
+  }
+
+  expect_failures = [google_org_policy_policy.own_members_only[0]]
 }
