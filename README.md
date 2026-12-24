@@ -2,7 +2,7 @@
 
 This Terraform module creates the resources that [Artie](https://www.artie.com) needs in your Google Cloud project. You apply it. Artie gets a keyless login that is admin inside the new GKE cluster and can manage a short list of resources in the project. By default, the module also restricts who can receive new IAM grants in the project.
 
-Use version 0.x only for tests. Version 1.0.0 follows a full test of install, a pipeline and teardown.
+Versions 0.x were for tests. Version 1.0.0 passed a test of install, a pipeline and the delete steps.
 
 For a security review, see the [IAM policy reference](#iam-policy-reference) below.
 
@@ -58,7 +58,8 @@ Google cannot limit addresses by name, so Artie can reserve any address in the p
 4. With `org_guardrails`, find your directory customer ID with `gcloud organizations list` (`DIRECTORY_CUSTOMER_ID`). Put it in `allowed_member_customer_ids`.
 5. Turn on the Resource Manager API: `gcloud services enable cloudresourcemanager.googleapis.com --project PROJECT_ID`.
 6. Create a VPC and a subnet in the region with Private Google Access on, two secondary ranges (pods and services) and Cloud NAT.
-7. Install Terraform 1.5 or later and gcloud 586.0.0 or later. The module runs gcloud once to limit which service accounts nodes may use. If you log in with `gcloud auth application-default login`, set a quota project: `gcloud auth application-default set-quota-project PROJECT_ID`.
+7. Ask Google to raise the SSD quota (`SSD_TOTAL_GB`) in the region to 2000 GB or more. A new project gets 500 GB. Each GKE Autopilot node uses about 100 GB of it, and regional disks count twice. If the quota is too small, new pods stay Pending.
+8. Install Terraform 1.5 or later and gcloud 586.0.0 or later. The module runs gcloud once to limit which service accounts nodes may use. If you log in with `gcloud auth application-default login`, set a quota project: `gcloud auth application-default set-quota-project PROJECT_ID`.
 
 ## Install
 
@@ -72,7 +73,7 @@ If the guardrails fail, Terraform does not create the cluster. Fix the roles and
 
 Artie runs the first three steps. Do the steps in order. Google cannot delete an address or bucket that is in use. Disks that stay keep copies of your data.
 
-1. Artie removes everything inside the cluster. This includes Kafka and its disks.
+1. Artie removes everything inside the cluster. This includes Kafka, its disks and the load balancer certificate.
 2. Artie removes its own buckets and addresses.
 3. Artie confirms that no disks, load balancer parts or GKE firewall rules are left.
 4. You set `force_destroy_state_bucket = true`, run `terraform apply`, then `terraform destroy`. With `org_guardrails`, use the same organization roles as for install.
