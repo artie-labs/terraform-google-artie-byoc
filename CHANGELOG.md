@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The README tells you to raise the regional SSD quota to 2000 GB before you install, and lists the load balancer certificate in the delete steps. This does not change resources or permissions.
+
 ## 0.2.3
 
 - The README now lists IAM roles, bindings, sign-in rules, cluster access and optional organization restrictions. This release does not change resources or permissions. Version 0.x is for testing only.
