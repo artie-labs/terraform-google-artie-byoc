@@ -2,7 +2,7 @@
 
 This Terraform module creates the resources that [Artie](https://www.artie.com) needs in your Google Cloud project. You apply it. Artie gets a keyless login that is admin inside the new GKE cluster and can manage a short list of resources in the project. By default, the module also restricts who can receive new IAM grants in the project.
 
-Use version 0.x only for tests. Version 1.0.0 follows a full test of install, a pipeline and teardown.
+Versions 0.x were for tests. Version 1.0.0 passed a test of install, a pipeline and the delete steps.
 
 For a security review, see the [IAM policy reference](#iam-policy-reference) below.
 

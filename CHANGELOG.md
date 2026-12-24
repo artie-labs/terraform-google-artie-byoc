@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
+- First stable release. A test install ran the install, a Postgres to Postgres pipeline (backfill and CDC through Kafka) and the delete steps. Resources and permissions are the same as in 0.2.3.
 - The README tells you to raise the regional SSD quota to 2000 GB before you install, and lists the load balancer certificate in the delete steps. This does not change resources or permissions.
 
 ## 0.2.3
